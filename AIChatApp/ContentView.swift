@@ -28,6 +28,63 @@ struct ContentView: View {
                 .padding(20)
             }
             
+            bottomBar()
+        }
+        .task {
+            await viewModel.fetchModels()
+        }
+    }
+    
+    private func sendMessage() {
+        viewModel.send(text)
+        withAnimation {
+            text = ""
+        }
+    }
+    
+    private func topBar() -> some View {
+        HStack {
+            Button { } label: {
+                HStack {
+                    if viewModel.isFetchingModels {
+                        ProgressView()
+                    } else {
+                        Text(viewModel.modelName)
+                        Image(systemName: "chevron.down")
+                    }
+                }
+                .font(.caption)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .foregroundStyle(Color.gray)
+                .background {
+                    Capsule()
+                        .fill(Color.gray.opacity(0.25))
+                }
+            }
+            
+            Spacer()
+            
+            Button { viewModel.restart() } label: {
+                Image(systemName: "square.and.pencil")
+                    .foregroundStyle(Color.gray)
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(height: 44)
+    }
+    
+    private func bottomBar() -> some View {
+        VStack(spacing: 10) {
+            
+            if !viewModel.statuses.isEmpty {
+                VStack(alignment: .leading) {
+                    ForEach(viewModel.statuses) { status in
+                        statusText(status)
+                    }
+                }
+            }
+            
             HStack {
                 TextField(text: $text) {
                     Text("Type something")
@@ -76,57 +133,13 @@ struct ContentView: View {
                         }
                     }
                 }
-                
-                
-            }
-            .padding(20)
-            .background {
-                Color.white
-                    .ignoresSafeArea()
             }
         }
-        .task {
-            await viewModel.fetchModels()
+        .padding(20)
+        .background {
+            Color.white
+                .ignoresSafeArea()
         }
-    }
-    
-    private func sendMessage() {
-        viewModel.send(text)
-        withAnimation {
-            text = ""
-        }
-    }
-    
-    private func topBar() -> some View {
-        HStack {
-            Button { } label: {
-                HStack {
-                    if viewModel.isFetchingModels {
-                        ProgressView()
-                    } else {
-                        Text(viewModel.modelName)
-                        Image(systemName: "chevron.down")
-                    }
-                }
-                .font(.caption)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .foregroundStyle(Color.gray)
-                .background {
-                    Capsule()
-                        .fill(Color.gray.opacity(0.25))
-                }
-            }
-            
-            Spacer()
-            
-            Button {} label: {
-                Image(systemName: "square.and.pencil")
-                    .foregroundStyle(Color.gray)
-            }
-        }
-        .padding(.horizontal, 20)
-        .frame(height: 44)
     }
     
     func chatMessage(_ message: ChatMessage) -> some View {
@@ -166,6 +179,29 @@ struct ContentView: View {
         }
     }
     
+    func statusText(_ status: ChatStatus) -> some View {
+        HStack(spacing: 20) {
+            Text(status.status)
+                .font(.system(size: 10, weight: .bold))
+            HStack(alignment: .top, spacing: 4) {
+                if let progress = status.progress {
+                    if progress >= 1 {
+                        Image(systemName: "checkmark.circle")
+                            .resizable()
+                            .frame(width: 8, height: 8)
+                    } else {
+                        ProgressView(value: progress, total: Double(1))
+                            .progressViewStyle(.linear)
+                            .frame(width: 20)
+                    }
+                }
+                Text(status.content)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
+                    .font(.system(size: 10))
+            }
+        }
+    }
 }
 
 #Preview {

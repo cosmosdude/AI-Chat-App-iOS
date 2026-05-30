@@ -14,9 +14,15 @@ struct ChatMessage: Identifiable {
     var id: String = UUID().uuidString
     var content: String = ""
     var error: String? = nil
-    var status: String? = nil
     var isUser = true
     var isProcessing: Bool = false
+}
+
+struct ChatStatus: Identifiable {
+    let id: String = UUID().uuidString
+    var status: String = ""
+    var content: String = ""
+    var progress: Double?
 }
 
 class ChatViewModel: ObservableObject {
@@ -24,9 +30,10 @@ class ChatViewModel: ObservableObject {
     @Published private(set) var isFetchingModels = false
     @Published private(set) var modelName: String = ""
     @Published private(set) var isProcessing = false
+    private(set) var statuses = [ChatStatus]()
     
     private var selectedModel: AIModel?
-    private var models = [AIModel]()
+    private(set) var models = [AIModel]()
     
     private(set) var messages: [ChatMessage] = []
     
@@ -62,6 +69,14 @@ class ChatViewModel: ObservableObject {
     }
     
     func restart() {
+        
+        streamer?.cancel()
+        
+        withAnimation {
+            statuses = []
+            isProcessing = false
+            messages = []
+        }
         
     }
     
@@ -106,12 +121,102 @@ class ChatViewModel: ObservableObject {
     }
     
     private func handle(_ data: ChatEventOrCompletion) {
-        let index = messages.count - 1
+        /*
+         chat.start
+         model_load.start
+         model_load.progress
+         model_load.end
+         prompt_processing.start
+         prompt_processing.progress
+         prompt_processing.end
+         reasoning.start
+         reasoning.delta
+         reasoning.end
+         tool_call.start
+         tool_call.arguments
+         tool_call.success
+         tool_call.failure
+         message.start
+         message.delta
+         message.end
+         error
+         chat.end
+         */
         if let event = data.event {
-            if event.event == "message.delta" {
-                let content = event.data["content"] as? String ?? ""
-                messages[index].content += content
+            if event.event.starts(with: "model_load") {
+                let index = statuses.count - 1
+                guard index < statuses.count else { return }
+                switch event.event {
+                case "model_load.start":
+                    statuses.append(
+                        ChatStatus(status: "Model Load", content: "Started", progress: 0)
+                    )
+                case "model_load.progress":
+                    let progress = event.data["progress"] as? Double ?? 0
+                    statuses[index].content = "Loading ..."
+                    statuses[index].progress = progress
+                case "model_load.end":
+                    statuses[index].content = "Model loaded"
+                    statuses[index].progress = 1
+                    update(force: true)
+                default: ()
+                }
                 update()
+            }
+            else if event.event.starts(with: "prompt_processing") {
+                let index = statuses.count - 1
+                guard index < statuses.count else { return }
+                switch event.event {
+                case "prompt_processing.start":
+                    statuses.append(
+                        ChatStatus(status: "Prompt Processing", content: "Started", progress: 0)
+                    )
+                case "prompt_processing.progress":
+                    let progress = event.data["progress"] as? Double ?? 0
+                    statuses[index].content = "Processing ..."
+                    statuses[index].progress = progress
+                case "prompt_processing.end":
+                    statuses[index].content = "Finished"
+                    statuses[index].progress = 1
+                    update(force: true)
+                default: ()
+                }
+                update()
+            }
+            else if event.event.starts(with: "reasoning") {
+                let index = statuses.count - 1
+                guard index < statuses.count else { return }
+                
+                switch event.event {
+                case "reasoning.start":
+                    statuses.append(
+                        ChatStatus(status: "Thinking", content: "")
+                    )
+                case "reasoning.delta":
+                    let content = event.data["content"] as? String ?? ""
+                    statuses[index].content += content
+                case "reasoning.end":
+                    update(force: true)
+                    statuses[index].progress = 1
+                default: ()
+                }
+                update()
+            }
+            else if event.event.starts(with: "message.") {
+                let index = messages.count - 1
+                guard index < messages.count else { return }
+                
+                switch event.event {
+                case "message.start":
+                    statuses = []
+                    update(force: true)
+                case "message.end":
+                    update(force: true)
+                default:
+                    let content = event.data["content"] as? String ?? ""
+                    messages[index].content += content
+                    update()
+                }
             } else if event.event == "chat.end" {
                 previousConversationId = (event.data["result"] as? [String: Any])?["response_id"] as? String
                 update(force: true)
@@ -119,6 +224,9 @@ class ChatViewModel: ObservableObject {
             }
             print(event.data)
         } else {
+            let index = messages.count - 1
+            guard index < messages.count else { return }
+            
             messages[index].isProcessing = false
             isProcessing = false
             if let error = data.error {

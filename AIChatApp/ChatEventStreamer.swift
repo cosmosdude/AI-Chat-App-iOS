@@ -29,9 +29,9 @@ struct ChatError: Error, LocalizedError {
 
 class ChatEventStreamer {
     
-    let url = URL(string: "http://192.168.100.237:1234/api/v1/chat")!
-    let key: String
-    let previousConversationId: String?
+    private let url = URL(string: "http://192.168.100.237:1234/api/v1/chat")!
+    private let key: String
+    private let previousConversationId: String?
     let input: String
     var error: Error?
     
